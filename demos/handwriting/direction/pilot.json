@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "sceneId": "s02",
+  "status": "passed",
+  "checkedAt": "2026-12-29T18:29:14Z",
+  "evidence": {
+    "notes": "Rendered alone and checked by eye on a frame strip: all Malayalam letters present, matches the browser's own rendering of the font"
+  }
+}
