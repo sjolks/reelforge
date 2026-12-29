@@ -1,0 +1,60 @@
+{
+  "version": "1.0.0",
+  "projectId": "handwriting",
+  "scenes": [
+    {
+      "sceneId": "s01",
+      "sceneNumber": 1,
+      "layout": "free",
+      "sourceHtml": "scenes-src/s01-free.html",
+      "narration": " ",
+      "narration_tts": " ",
+      "altText": "The words Write it by hand draw themselves in cursive pen strokes.",
+      "mood": "informative",
+      "reveal": "fade_in",
+      "emphasis": "keyword",
+      "headline": "Write it by hand",
+      "items": [],
+      "source": "handwriting-scene.mjs --font caveat",
+      "visual_kind": "none",
+      "kenBurns": {
+        "enabled": false,
+        "zoomFactor": 1,
+        "zoomDirection": "in",
+        "panDirection": "none"
+      },
+      "subtitleMode": "keyword"
+    },
+    {
+      "sceneId": "s02",
+      "sceneNumber": 2,
+      "layout": "free",
+      "sourceHtml": "scenes-src/s02-free.html",
+      "narration": " ",
+      "narration_tts": " ",
+      "altText": "The Malayalam greeting Namaskaram Keralam draws itself in pen strokes.",
+      "mood": "informative",
+      "reveal": "fade_in",
+      "emphasis": "keyword",
+      "headline": "നമസ്കാരം കേരളം",
+      "items": [],
+      "source": "handwriting-scene.mjs --font chilanka",
+      "visual_kind": "none",
+      "kenBurns": {
+        "enabled": false,
+        "zoomFactor": 1,
+        "zoomDirection": "in",
+        "panDirection": "none"
+      },
+      "subtitleMode": "keyword"
+    }
+  ],
+  "transitions": [
+    {
+      "from": "s01",
+      "to": "s02",
+      "type": "fade",
+      "duration": 0.2
+    }
+  ]
+}
