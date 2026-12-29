@@ -6,6 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { __subtitleTestInternals as subtitles } from "../src/compiler/subtitles.mjs";
+import { createStepRegistry } from "../src/pipeline/core/steps.mjs";
 import { loadTtsConfig } from "../src/pipeline/tts/config.mjs";
 import { runRealTtsJob } from "../src/pipeline/tts/real.mjs";
 
@@ -38,6 +39,13 @@ test("caption pages turn when their first word is spoken", () => {
   assert(js.includes(`[data-rf-page-index=\\"${pageCount - 1}\\"]", { display: "block" }, ${words[look].start});`), js);
 });
 
+test("punctuation standing alone is shown once", () => {
+  const sentence = "Red — not ... blue";
+  const timed = sentence.split(" ").map((word, index) => ({ word, start: index, end: index + 0.5 }));
+  const shown = plain(subtitles.renderSubtitleContent({ ...data, text: sentence, words: timed }));
+  assert.equal(shown.replace(/\s/g, ""), sentence.replace(/\s/g, ""));
+});
+
 test("Korean captions keep their existing layout", () => {
   const html = subtitles.renderSubtitleContent({ mode: "karaoke", text: "안녕 API", words: [{ word: "안녕" }, { word: "API" }], style: {} });
   assert(!html.includes("rf-subtitle-page"));
@@ -63,6 +71,14 @@ test("English narration uses Kokoro and Korean narration uses edge", async () =>
   assert.deepEqual(meta.scenes.map((scene) => scene.provider), ["kokoro", "edge", "edge"]);
   assert.equal((await run({})).generated, 0);
   assert.equal((await run({ VF_TTS_KOKORO_VOICE: "bm_george" })).generated, 1, "a new English voice records again");
+
+  const step = createStepRegistry().find((item) => item.id === "tts");
+  const ctx = { repoRoot, projectDir, profile: "real", state: { completedSteps: ["tts"], stepHashes: { tts: "same" } } };
+  const setVoice = (voice) => writeFileSync(path.join(projectDir, "tts.config.json"), JSON.stringify({ kokoro: { voice } }));
+  setVoice("bm_george");
+  assert.equal(step.skipWhen(ctx, step, "same").skip, true);
+  setVoice("am_michael");
+  assert.deepEqual(step.skipWhen(ctx, step, "same"), { skip: false, reason: "voice-changed" });
 });
 
 test("Kokoro voice names are checked", () => {
