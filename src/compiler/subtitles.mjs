@@ -183,10 +183,13 @@ function splitEdgePunctuation(value) {
 
 function pushSplitWordToken(tokens, rawWord, index) {
   const { leading, core, trailing } = splitEdgePunctuation(rawWord);
+  if (!core) {
+    tokens.push(wordToken(rawWord, index));
+    return;
+  }
   const leadingToken = textToken(leading);
   if (leadingToken) tokens.push(leadingToken);
-  if (core) tokens.push(wordToken(core, index));
-  else if (rawWord) tokens.push(wordToken(rawWord, index));
+  tokens.push(wordToken(core, index));
   const trailingToken = textToken(trailing);
   if (trailingToken) tokens.push(trailingToken);
 }

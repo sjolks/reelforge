@@ -5,7 +5,7 @@ import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { ensureDir, normalizeRelPath, readJsonFile, writeJsonViaVf } from "../core/io.mjs";
-import { loadTtsConfig } from "./config.mjs";
+import { kokoroVoiceChanged, loadTtsConfig } from "./config.mjs";
 import { createDefaultProviders, isRetryableTtsError, TtsProviderError } from "./providers.mjs";
 
 const ttsDir = path.dirname(fileURLToPath(import.meta.url));
@@ -54,7 +54,7 @@ function wordsAreMonotonic(words, durationSec) {
 function reusableScene(existingById, scene, sourceHash, projectDir, config) {
   const existing = existingById.get(scene.sceneId);
   if (!existing || existing.sourceHash !== sourceHash) return null;
-  if (existing.provider === "kokoro" && existing.voice !== config.kokoro.voice) return null;
+  if (kokoroVoiceChanged(existing, config)) return null;
   if (!existingAudioFile(projectDir, existing.audioPath)) return null;
   if (!wordsAreMonotonic(existing.words, existing.audioDurationSec)) return null;
   return existing;

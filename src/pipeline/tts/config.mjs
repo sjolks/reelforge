@@ -63,6 +63,10 @@ export function normalizeKokoroVoice(value = DEFAULT_KOKORO_VOICE) {
   return voice;
 }
 
+export function kokoroVoiceChanged(scene, config) {
+  return scene.provider === "kokoro" && scene.voice !== config.kokoro.voice;
+}
+
 export function loadTtsConfig({ repoRoot, projectDir, env = process.env, overrides = {} }) {
   const projectConfig = readProjectConfig(projectDir);
   const edgeConfig = projectConfig.edge ?? {};

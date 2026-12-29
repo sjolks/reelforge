@@ -22,6 +22,7 @@ import {
   sha256File
 } from "./io.mjs";
 import { IMAGE_MANIFEST_FILE, isNonEmptyPngFile, runImagesStep } from "../images/index.mjs";
+import { kokoroVoiceChanged, loadTtsConfig } from "../tts/config.mjs";
 import { runTtsStep } from "../tts/index.mjs";
 
 export const PIPELINE_STEP_ORDER = ["tts", "images", "compile", "render", "gate"];
@@ -263,6 +264,14 @@ function ttsRun(ctx) {
   return runTtsStep(ctx);
 }
 
+function ttsSkipWhen(ctx, step, inputHash) {
+  const decision = defaultSkipWhen(ctx, step, inputHash);
+  if (!decision.skip || ctx.profile !== "real") return decision;
+  const config = loadTtsConfig(ctx);
+  const { scenes } = readJsonFile(path.join(ctx.projectDir, "audio_meta.json"));
+  return scenes.some((scene) => kokoroVoiceChanged(scene, config)) ? { skip: false, reason: "voice-changed" } : decision;
+}
+
 function imagesRun(ctx) {
   return runImagesStep(ctx);
 }
@@ -308,7 +317,7 @@ export function createStepRegistry() {
       inputs: ["scene_specs.json", "repo:src/pipeline/tts/**", "repo:src/pipeline/core/mock.mjs"],
       outputs: ["audio_meta.json", "assets/audio/*.mp3"],
       run: ttsRun,
-      skipWhen: defaultSkipWhen
+      skipWhen: ttsSkipWhen
     },
     {
       id: "images",
