@@ -159,6 +159,7 @@ function wordToken(word, index) {
   return {
     text: word,
     html: `<span class="rf-subtitle-word is-future" data-rf-word-index="${index}">${syllableHtml(word)}</span>`,
+    wordIndex: index,
     breakBefore: true
   };
 }
@@ -194,6 +195,7 @@ function keywordToken(text) {
   return {
     text,
     html: `<span class="rf-subtitle-keyword">${syllableHtml(text)}</span>`,
+    keyword: true,
     breakBefore: true
   };
 }
@@ -246,8 +248,116 @@ function keywordTokens({ text, keywords }) {
   return tokens;
 }
 
+const LATIN_PAGE_LINES = 2;
+
+// Hangul may wrap between any two syllables. Latin-script words may not, so they need their own layout.
+function isLatinCaption(text) {
+  return /\p{Script=Latin}/u.test(text) && !/\p{Script=Hangul}/u.test(text);
+}
+
+function pieceHtml(token, text) {
+  const syllables = syllableHtml(text);
+  if (token.wordIndex !== undefined) {
+    return `<span class="rf-subtitle-word is-future" data-rf-word-index="${token.wordIndex}">${syllables}</span>`;
+  }
+  return `<span class="${token.keyword ? "rf-subtitle-keyword" : "rf-subtitle-text"}">${syllables}</span>`;
+}
+
+// Unbreakable units: a word plus the punctuation that touches it.
+function latinUnits(tokens) {
+  const units = [];
+  let unit = null;
+  for (const token of tokens) {
+    for (const part of token.text.split(/(\s+)/u)) {
+      if (!part) continue;
+      if (/^\s+$/u.test(part)) {
+        unit = null;
+        continue;
+      }
+      if (!unit) {
+        unit = { text: "", html: "", wordIndexes: [] };
+        units.push(unit);
+      }
+      unit.text += part;
+      unit.html += pieceHtml(token, part);
+      if (token.wordIndex !== undefined) unit.wordIndexes.push(token.wordIndex);
+    }
+  }
+  return units;
+}
+
+function latinLines(units, maxCharsPerLine) {
+  const limit = Math.max(1, Number.parseInt(maxCharsPerLine, 10) || DEFAULT_SUBTITLE.maxCharsPerLine);
+  const lines = [];
+  let length = 0;
+  for (const unit of units) {
+    const unitLength = visibleLength(unit.text);
+    const previous = lines.at(-1)?.at(-1);
+    const afterSentence = previous ? /[.!?]["'”’)]*$/u.test(previous.text) : false;
+    if (lines.length === 0 || length + 1 + unitLength > limit || afterSentence) {
+      lines.push([]);
+      lines.at(-1).startsSentence = afterSentence || lines.length === 1;
+      length = 0;
+    }
+    lines.at(-1).push(unit);
+    length += (length > 0 ? 1 : 0) + unitLength;
+  }
+  return lines;
+}
+
+function latinPages(tokens, { maxCharsPerLine, paged }) {
+  const lines = latinLines(latinUnits(tokens), maxCharsPerLine);
+  if (!paged) return [lines];
+  const pages = [];
+  for (const line of lines) {
+    if (pages.length === 0 || pages.at(-1).length >= LATIN_PAGE_LINES || line.startsSentence) pages.push([]);
+    pages.at(-1).push(line);
+  }
+  return pages;
+}
+
+function renderLatinCaption(data) {
+  const pages = captionPages(data);
+  return pages
+    .map((lines, index) => {
+      const html = lines
+        .map((line) => line.map((unit) => `<span class="rf-subtitle-unit">${unit.html}</span>`).join(" "))
+        .join('<br data-rf-wrap="maxCharsPerLine" />');
+      const hidden = index === 0 ? "" : ' style="display: none;"';
+      return `<span class="rf-subtitle-page" data-rf-page-index="${index}"${hidden}>${html}</span>`;
+    })
+    .join("");
+}
+
+function captionPages(data) {
+  const karaoke = data.mode === "karaoke";
+  const tokens = karaoke ? karaokeTokens(data) : keywordTokens(data);
+  // Only karaoke captions carry word timings, so only they can turn pages with the voice.
+  return latinPages(tokens, {
+    maxCharsPerLine: data.style?.maxCharsPerLine,
+    paged: karaoke && data.words.length > 0
+  });
+}
+
+function pageTimelineJs(sceneId, data) {
+  if (!isLatinCaption(data.text)) return [];
+  const pages = captionPages(data);
+  const firstWord = (page) => page.flat().flatMap((unit) => unit.wordIndexes)[0];
+  const lines = [];
+  for (let index = 1; index < pages.length; index += 1) {
+    const word = data.words[firstWord(pages[index])];
+    if (!word) continue;
+    const selector = (page) => cssString(`#${sceneId}-subtitles [data-rf-page-index="${page}"]`);
+    const start = finiteNumber(word.start, 0);
+    lines.push(`          tl.set(${selector(index - 1)}, { display: "none" }, ${start});`);
+    lines.push(`          tl.set(${selector(index)}, { display: "block" }, ${start});`);
+  }
+  return lines;
+}
+
 function renderSubtitleContent(data) {
   const style = data.style ?? DEFAULT_SUBTITLE;
+  if (isLatinCaption(data.text)) return renderLatinCaption(data);
   if (data.mode === "karaoke") {
     return addLineBreaks(karaokeTokens(data), style.maxCharsPerLine);
   }
@@ -364,6 +474,18 @@ function enhancedSubtitleCss(style) {
         }`;
 }
 
+const LATIN_SUBTITLE_CSS = `
+        .subtitles.rf-subtitles-enhanced.rf-subtitles-latin {
+          width: max-content;
+        }
+        .subtitles.rf-subtitles-enhanced .rf-subtitle-page {
+          display: block;
+        }
+        .subtitles.rf-subtitles-enhanced .rf-subtitle-unit {
+          display: inline-block;
+          white-space: nowrap;
+        }`;
+
 function selectorForWord(sceneId, index) {
   return `#${sceneId}-subtitles [data-rf-word-index="${index}"]`;
 }
@@ -399,6 +521,7 @@ function karaokeTimelineJs(sceneId, data) {
     lines.push(`          tl.set(${cssString(selectorForWord(sceneId, index))}, ${JSON.stringify(current)}, ${start});`);
     lines.push(`          tl.set(${cssString(selectorForWord(sceneId, index))}, ${JSON.stringify(normal)}, ${end});`);
   });
+  lines.push(...pageTimelineJs(sceneId, data));
   return lines.join("\n");
 }
 
@@ -408,6 +531,7 @@ function patchClassAndContent(html, sceneId, data) {
     let patched = open;
     patched = patched.replace('class="clip subtitles"', 'class="clip subtitles rf-subtitles-enhanced"');
     patched = patched.replace("class='clip subtitles'", "class='clip subtitles rf-subtitles-enhanced'");
+    if (isLatinCaption(data.text)) patched = patched.replace("rf-subtitles-enhanced", "rf-subtitles-enhanced rf-subtitles-latin");
     if (!/\bdata-rf-subtitle-renderer=/.test(patched)) {
       patched += ` data-rf-subtitle-renderer="${RENDERER}"`;
     }
@@ -443,7 +567,8 @@ function patchSceneHtml({ sceneId, data }) {
     return;
   }
 
-  let html = original.replace("</style>", `${enhancedSubtitleCss(data.style ?? DEFAULT_SUBTITLE)}
+  const latinCss = isLatinCaption(data.text) ? LATIN_SUBTITLE_CSS : "";
+  let html = original.replace("</style>", `${enhancedSubtitleCss(data.style ?? DEFAULT_SUBTITLE)}${latinCss}
       </style>`);
   html = patchClassAndContent(html, sceneId, data);
   html = patchSubtitleRevealTween(html, sceneId, data);
@@ -483,6 +608,8 @@ export function subtitleHookData({ scene, timing }) {
 
 export const __subtitleTestInternals = {
   addLineBreaks,
+  isLatinCaption,
+  karaokeTimelineJs,
   enhancedSubtitleCss,
   keywordTokens,
   karaokeTokens,

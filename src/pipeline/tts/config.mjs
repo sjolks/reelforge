@@ -11,7 +11,9 @@ export const EDGE_VOICE_ALIASES = new Map([
   ["ko-KR-InJoonNeural", "ko-KR-InJoonNeural"]
 ]);
 
-const VALID_PROVIDERS = new Set(["auto", "edge", "melo"]);
+export const DEFAULT_KOKORO_VOICE = "af_heart";
+
+const VALID_PROVIDERS = new Set(["auto", "edge", "melo", "kokoro"]);
 
 function boolValue(value, fallback) {
   if (value === undefined || value === null || value === "") return fallback;
@@ -39,7 +41,7 @@ function readProjectConfig(projectDir) {
 function normalizeProvider(value) {
   const provider = String(value || "auto").trim().toLowerCase();
   if (!VALID_PROVIDERS.has(provider)) {
-    throw new Error(`invalid TTS provider "${value}"; expected auto, edge, or melo`);
+    throw new Error(`invalid TTS provider "${value}"; expected auto, edge, melo, or kokoro`);
   }
   return provider;
 }
@@ -52,11 +54,21 @@ export function normalizeEdgeVoice(value = DEFAULT_EDGE_VOICE) {
   return voice;
 }
 
+// Kokoro names its English voices by accent and gender: af_/am_ are American, bf_/bm_ are British.
+export function normalizeKokoroVoice(value = DEFAULT_KOKORO_VOICE) {
+  const voice = String(value).trim();
+  if (!/^[ab][fm]_[a-z]+$/.test(voice)) {
+    throw new Error(`unsupported English Kokoro voice "${value}"; expected a name such as af_heart, am_michael, or bm_george`);
+  }
+  return voice;
+}
+
 export function loadTtsConfig({ repoRoot, projectDir, env = process.env, overrides = {} }) {
   const projectConfig = readProjectConfig(projectDir);
   const edgeConfig = projectConfig.edge ?? {};
   const meloConfig = projectConfig.melo ?? {};
   const whisperConfig = projectConfig.whisper ?? {};
+  const kokoroConfig = projectConfig.kokoro ?? {};
 
   const provider = normalizeProvider(overrides.provider ?? env.VF_TTS_PROVIDER ?? projectConfig.provider ?? "auto");
   const edgeVoice = normalizeEdgeVoice(
@@ -108,6 +120,22 @@ export function loadTtsConfig({ repoRoot, projectDir, env = process.env, overrid
         repoRoot,
         overrides.meloVenvPath ?? env.VF_TTS_MELO_VENV ?? meloConfig.venvPath,
         ".venv-melotts"
+      )
+    },
+    kokoro: {
+      voice: normalizeKokoroVoice(
+        overrides.kokoroVoice ?? env.VF_TTS_KOKORO_VOICE ?? kokoroConfig.voice ?? DEFAULT_KOKORO_VOICE
+      ),
+      speed: Number(overrides.kokoroSpeed ?? env.VF_TTS_KOKORO_SPEED ?? kokoroConfig.speed ?? 1.0),
+      timeoutMs: intValue(overrides.kokoroTimeoutMs ?? env.VF_TTS_KOKORO_TIMEOUT_MS ?? kokoroConfig.timeoutMs, 180000, {
+        min: 1000,
+        max: 900000
+      }),
+      // The bootstrap script puts both the Python packages and the model files here.
+      venvPath: resolveMaybePath(
+        repoRoot,
+        overrides.kokoroVenvPath ?? env.VF_TTS_KOKORO_VENV ?? kokoroConfig.venvPath,
+        ".venv-kokoro"
       )
     },
     whisper: {

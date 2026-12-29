@@ -119,5 +119,5 @@ Pipeline runs call the versions lifecycle guard in `src/pipeline/versions-impl` 
 
 `real` profile:
 
-- `tts`: `src/pipeline/tts` runs the real adapter. The default provider chain uses edge-tts first and can fall back through the configured MeloTTS path for retryable edge failures.
+- `tts`: `src/pipeline/tts` runs the real adapter. The default provider chain uses edge-tts first and can fall back through the configured MeloTTS path for retryable edge failures. Those voices are Korean only, so narration written entirely in Latin letters goes to the local Kokoro English voice instead. Install it once with `bash src/pipeline/tts/bootstrap-kokoro.sh`. Pick a voice with `VF_TTS_KOKORO_VOICE` or `"kokoro": { "voice": "am_michael" }` in `<projectDir>/tts.config.json` (`af_`/`am_` American, `bf_`/`bm_` British; default `af_heart`). Recordings are reused while the text and voice stay the same; run with `VF_TTS_FORCE=1` and `--force` to record again after changing only the speed. Kokoro reports no word times, so times inside a sentence are estimates.
 - `images`: `src/pipeline/images` uses the `codex-imagegen-runner` contract. It writes prompts to `assets/images/runner/prompts.jsonl`; absent PNG results produce a pending manifest and a resumable `WAIT` stop instead of a failed step.

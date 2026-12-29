@@ -51,9 +51,10 @@ function wordsAreMonotonic(words, durationSec) {
   return true;
 }
 
-function reusableScene(existingById, scene, sourceHash, projectDir) {
+function reusableScene(existingById, scene, sourceHash, projectDir, config) {
   const existing = existingById.get(scene.sceneId);
   if (!existing || existing.sourceHash !== sourceHash) return null;
+  if (existing.provider === "kokoro" && existing.voice !== config.kokoro.voice) return null;
   if (!existingAudioFile(projectDir, existing.audioPath)) return null;
   if (!wordsAreMonotonic(existing.words, existing.audioDurationSec)) return null;
   return existing;
@@ -143,6 +144,11 @@ async function synthesizeWithRetry(provider, payload, config) {
   }
 }
 
+function isEnglishNarration(text) {
+  const letters = text.match(/\p{L}/gu) ?? [];
+  return letters.length > 0 && letters.every((letter) => /[A-Za-z\u00C0-\u024F]/u.test(letter));
+}
+
 async function synthesizeOne({ scene, sourceHash, audioDir, config, providers }) {
   const text = String(scene.narration_tts ?? "");
   const baseName = `${safeSceneId(scene.sceneId)}.${sourceHash.slice(0, 12)}`;
@@ -184,6 +190,9 @@ async function synthesizeOne({ scene, sourceHash, audioDir, config, providers })
 
   if (config.provider === "edge") return runProvider("edge");
   if (config.provider === "melo") return runProvider("melo");
+  if (config.provider === "kokoro") return runProvider("kokoro");
+  // The edge and melo voices are Korean only.
+  if (isEnglishNarration(text)) return runProvider("kokoro");
 
   try {
     return await runProvider("edge");
@@ -222,7 +231,7 @@ export async function runRealTtsJob(ctx, options = {}) {
   try {
     const planned = (specs.scenes ?? []).map((scene, index) => {
       const sourceHash = sha256Text(scene.narration_tts);
-      const reuse = config.forceRetts ? null : reusableScene(existingById, scene, sourceHash, ctx.projectDir);
+      const reuse = config.forceRetts ? null : reusableScene(existingById, scene, sourceHash, ctx.projectDir, config);
       return { scene, index, sourceHash, reuse };
     });
 

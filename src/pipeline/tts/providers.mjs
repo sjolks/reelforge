@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -255,8 +255,43 @@ async function meloSynthesize({ text, outputPath, config }) {
   };
 }
 
+async function kokoroSynthesize({ text, outputPath, config }) {
+  const { venvPath, voice, speed, timeoutMs } = config.kokoro;
+  const pythonBin = pythonInVenv(venvPath);
+  const modelPath = path.join(venvPath, "models", "kokoro-v1.0.onnx");
+  const voicesPath = path.join(venvPath, "models", "voices-v1.0.bin");
+  const missing = [pythonBin, modelPath, voicesPath].find((filePath) => !existsSync(filePath));
+  if (missing) {
+    throw new TtsProviderError(
+      `Kokoro English voice is not installed (missing ${missing}); run bash src/pipeline/tts/bootstrap-kokoro.sh first`,
+      { code: "kokoro-missing", retryable: false }
+    );
+  }
+  const wavPath = `${outputPath}.kokoro.wav`;
+  try {
+    const result = await runProcess(pythonBin, [path.join(ttsDir, "kokoro_synth.py")], {
+      input: JSON.stringify({ text, outputPath: wavPath, voice, speed, modelPath, voicesPath }),
+      timeoutMs
+    });
+    assertOutputFile(wavPath, "Kokoro");
+    // Kokoro speaks quietly; bring it to a normal level for social video.
+    await runProcess(
+      config.ffmpegBin,
+      ["-v", "error", "-i", wavPath, "-af", "loudnorm=I=-16:TP=-1.5", "-ar", "44100", "-codec:a", "libmp3lame", "-b:a", "128k", "-y", outputPath],
+      { timeoutMs: 120000 }
+    );
+    assertOutputFile(outputPath, "Kokoro mp3 conversion");
+    return { provider: "kokoro", voice, words: parseProviderJson(result.stdout, "Kokoro").words ?? [] };
+  } finally {
+    rmSync(wavPath, { force: true });
+  }
+}
+
 export function createDefaultProviders() {
   return {
+    kokoro: {
+      synthesize: kokoroSynthesize
+    },
     edge: {
       synthesize: edgeSynthesize
     },
